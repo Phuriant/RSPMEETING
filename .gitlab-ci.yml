@@ -1,0 +1,42 @@
+# Security baseline:
+# 1) Runtime pinned to Node.js 26.12.1 (Brotli decoder RCE fix, Oct 21, 2026)
+# 2) Self-managed GitLab host must be upgraded to >= 19.5.1
+#    (or patched release line: 19.4.3, 19.3.6, 19.2.9, 19.1.9, 19.0.10, 18.11.13)
+#    to mitigate the CVSS 10.0 unauthenticated RCE vulnerability.
+
+image: node:26.12.1-bookworm-slim
+
+stages:
+  - verify
+  - build
+
+variables:
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+
+cache:
+  key:
+    files:
+      - package-lock.json
+  paths:
+    - .npm/
+
+verify:
+  stage: verify
+  script:
+    - node -e "const [maj,min,pat]=process.versions.node.split('.').map(Number); if (maj<26 || (maj===26 && (min<12 || (min===12 && pat<1)))) { console.error('Node.js >= 26.12.1 required, got', process.versions.node); process.exit(1); }"
+    - npm ci
+    - npm run typecheck
+    - node calendar.test.mjs
+    - node db/verify-schema.mjs
+
+build:
+  stage: build
+  needs: ["verify"]
+  script:
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - .next/standalone
+      - .next/static
+    expire_in: 1 week
