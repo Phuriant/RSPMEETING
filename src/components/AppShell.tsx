@@ -28,23 +28,23 @@ interface PageMeta {
 
 function getPageMeta(pathname: string): PageMeta {
   if (pathname === "/bookings/new") {
-    return { title: "New Booking", backHref: "/" };
+    return { title: "จองห้องประชุมใหม่", backHref: "/" };
   }
   if (pathname === "/my-bookings") {
     return {
-      title: "My Booking",
-      primaryAction: { label: "New Booking", href: "/bookings/new" },
+      title: "ประวัติการจองห้องประชุม",
+      primaryAction: { label: "จองห้องประชุม", href: "/bookings/new" },
     };
   }
   if (pathname === "/users") {
-    return { title: "Manage users" };
+    return { title: "จัดการผู้ใช้งาน" };
   }
   if (pathname === "/reports") {
-    return { title: "Room Utilization Report" };
+    return { title: "รายงานการใช้ห้องประชุม" };
   }
   return {
-    title: "Room Management Dashboard",
-    primaryAction: { label: "New Booking", href: "/bookings/new" },
+    title: "แดชบอร์ดจัดการห้องประชุม",
+    primaryAction: { label: "จองห้องประชุม", href: "/bookings/new" },
   };
 }
 
@@ -59,7 +59,7 @@ function initialsOf(name: string): string {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { dbConnected, profile, updateProfile, toastMessage, hideToast, showToast } = useAppStore();
+  const { loading, dbConnected, dbError, profile, updateProfile, toastMessage, hideToast, showToast } = useAppStore();
   const [collapsed, setCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [editName, setEditName] = useState(profile.name);
@@ -68,11 +68,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const meta = getPageMeta(pathname);
 
   const navItems = [
-    { href: "/", label: "Dashboard", icon: LayoutGrid },
-    { href: "/bookings/new", label: "Bookings", icon: CalendarPlus },
-    { href: "/my-bookings", label: "My Bookings", icon: ClipboardList },
-    { href: "/users", label: "User", icon: Users },
-    { href: "/reports", label: "Reports", icon: BarChart3 },
+    { href: "/", label: "แดชบอร์ด", icon: LayoutGrid },
+    { href: "/bookings/new", label: "จองห้องประชุม", icon: CalendarPlus },
+    { href: "/my-bookings", label: "ประวัติการจอง", icon: ClipboardList },
+    { href: "/users", label: "จัดการผู้ใช้", icon: Users },
+    { href: "/reports", label: "รายงาน", icon: BarChart3 },
   ];
 
   const openProfileModal = () => {
@@ -88,8 +88,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setProfileOpen(false);
   };
 
+  const isDashboard = pathname === "/";
+
   return (
-    <div className={`app-shell${collapsed ? " sidebar-collapsed" : ""}`}>
+    <div className={`app-shell${collapsed ? " sidebar-collapsed" : ""}${isDashboard ? " dashboard-viewport" : ""}`}>
       <aside className="sidebar" aria-label="Main navigation">
         <div className="sidebar-top">
           <Link href="/" className="brand">
@@ -97,8 +99,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Building2 size={21} strokeWidth={2} />
             </div>
             <div className="brand-text">
-              <span className="brand-title">Meeting Room</span>
-              <span className="brand-sub">Workspace for admins</span>
+              <span className="brand-title">ระบบจองห้องประชุม</span>
+              <span className="brand-sub">สำหรับผู้ดูแลระบบ</span>
             </div>
           </Link>
           <button
@@ -135,12 +137,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             className="nav-item"
             onClick={openProfileModal}
-            title="Edit profile"
+            title="แก้ไขโปรไฟล์"
           >
             <span className="nav-icon" aria-hidden="true">
               <UserCog size={19} strokeWidth={1.9} />
             </span>
-            <span className="nav-label">Edit profile</span>
+            <span className="nav-label">แก้ไขโปรไฟล์</span>
           </button>
         </nav>
 
@@ -152,7 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="user-meta">
               <div className="user-name">{profile.name}</div>
               <div className="user-role">
-                {profile.role} · {dbConnected ? "Live DB" : "Demo"}
+                ผู้ดูแลระบบ · {loading ? "กำลังเชื่อมต่อ..." : dbConnected ? "เชื่อมต่อฐานข้อมูลแล้ว" : "ออฟไลน์"}
               </div>
             </div>
           </div>
@@ -160,10 +162,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             className="logout-btn"
             onClick={() => showToast("ออกจากระบบเรียบร้อย")}
-            title="Logout"
+            title="ออกจากระบบ"
           >
             <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
-            <span className="nav-label">Logout</span>
+            <span className="nav-label">ออกจากระบบ</span>
           </button>
         </div>
       </aside>
@@ -182,7 +184,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
             <div>
               <h1 className="page-title">{meta.title}</h1>
-              <p className="page-subtitle">Meeting Room – Workspace for admins</p>
+              <p className="page-subtitle">ระบบจองห้องประชุม – พื้นที่จัดการสำหรับผู้ดูแลระบบ</p>
             </div>
           </div>
 
@@ -196,7 +198,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="content">{children}</main>
+        <main className="content">
+          {loading ? (
+            <div className="card" style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-muted)" }}>
+              กำลังโหลดข้อมูลจากฐานข้อมูล...
+            </div>
+          ) : dbError ? (
+            <div className="card" style={{ padding: "28px 24px", color: "var(--danger)" }}>
+              เชื่อมต่อฐานข้อมูลไม่สำเร็จ: {dbError}
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
 
       {/* Edit Profile Modal */}
@@ -204,19 +218,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
           <div className="modal-card">
             <div className="modal-header">
-              <h2 className="modal-title" id="profileModalTitle">Edit profile</h2>
+              <h2 className="modal-title" id="profileModalTitle">แก้ไขโปรไฟล์</h2>
               <button
                 type="button"
                 className="modal-close"
                 onClick={() => setProfileOpen(false)}
-                aria-label="Close"
+                aria-label="ปิด"
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleSaveProfile} className="modal-body">
               <div className="mini-field">
-                <label htmlFor="profile-name">Full Name</label>
+                <label htmlFor="profile-name">ชื่อ-นามสกุล</label>
                 <input
                   id="profile-name"
                   className="pill-input"
@@ -226,7 +240,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
               </div>
               <div className="mini-field">
-                <label htmlFor="profile-email">Email</label>
+                <label htmlFor="profile-email">อีเมล</label>
                 <input
                   id="profile-email"
                   type="email"
@@ -238,10 +252,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => setProfileOpen(false)}>
-                  Cancel
+                  ยกเลิก
                 </button>
                 <button type="submit" className="btn btn-navy">
-                  Save Changes
+                  บันทึกการเปลี่ยนแปลง
                 </button>
               </div>
             </form>

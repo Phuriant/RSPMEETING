@@ -1,11 +1,17 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CalendarCheck2, Clock3, Layers, Search } from "lucide-react";
+import { CalendarCheck2, Check, Clock3, Layers, Search, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { isoToDMY } from "@/lib/calendar";
 
 const PAGE_SIZE = 5;
+
+const STATUS_TH: Record<string, string> = {
+  Approved: "อนุมัติแล้ว",
+  Pending: "รออนุมัติ",
+  Rejected: "ไม่อนุมัติ",
+};
 
 function RoomThumbnail({ accent }: { accent: string }) {
   return (
@@ -24,9 +30,10 @@ function RoomThumbnail({ accent }: { accent: string }) {
 }
 
 export default function MyBookingsPage() {
-  const { bookings, rooms } = useAppStore();
+  const { bookings, rooms, decideBooking, showToast } = useAppStore();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const approved = bookings.filter((b) => b.status === "Approved").length;
@@ -39,7 +46,8 @@ export default function MyBookingsPage() {
     if (!q) return bookings;
     return bookings.filter((b) => {
       const room = rooms.find((r) => r.id === b.roomId);
-      const hay = `${b.title} ${b.usedFor} ${b.department} ${b.status} ${room?.name ?? ""} ${room?.roomNumber ?? ""}`.toLowerCase();
+      const statusThai = STATUS_TH[b.status] ?? b.status;
+      const hay = `${b.title} ${b.usedFor} ${b.department} ${b.status} ${statusThai} ${room?.name ?? ""} ${room?.roomNumber ?? ""}`.toLowerCase();
       return hay.includes(q);
     });
   }, [bookings, query, rooms]);
@@ -48,16 +56,23 @@ export default function MyBookingsPage() {
   const safePage = Math.min(page, totalPages);
   const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
+  const handleDecision = async (id: string, status: "Approved" | "Rejected") => {
+    setBusyId(id);
+    const err = await decideBooking(id, status);
+    setBusyId(null);
+    if (err) showToast(err);
+  };
+
   return (
     <>
       <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "var(--navy)" }}>
-        My Bookings History
+        ประวัติการจองทั้งหมด
       </h2>
 
       <div className="stats-grid-3">
         <div className="card stat-card">
           <div>
-            <div className="stat-label">Total Bookings</div>
+            <div className="stat-label">การจองทั้งหมด</div>
             <div className="stat-value">{stats.total}</div>
           </div>
           <div className="stat-badge-icon navy" aria-hidden="true">
@@ -67,7 +82,7 @@ export default function MyBookingsPage() {
 
         <div className="card stat-card">
           <div>
-            <div className="stat-label">Approved</div>
+            <div className="stat-label">อนุมัติแล้ว</div>
             <div className="stat-value">{stats.approved}</div>
           </div>
           <div className="stat-badge-icon green" aria-hidden="true">
@@ -77,7 +92,7 @@ export default function MyBookingsPage() {
 
         <div className="card stat-card">
           <div>
-            <div className="stat-label">Pending</div>
+            <div className="stat-label">รออนุมัติ</div>
             <div className="stat-value">{stats.pending}</div>
           </div>
           <div className="stat-badge-icon amber" aria-hidden="true">
@@ -93,7 +108,7 @@ export default function MyBookingsPage() {
             <input
               type="search"
               className="pill-input"
-              placeholder="Search bookings by room, title, or status..."
+              placeholder="ค้นหาชื่อห้อง ชื่อการประชุม หรือสถานะ..."
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -107,17 +122,18 @@ export default function MyBookingsPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Room details</th>
-                <th>Date &amp; time</th>
-                <th>Meeting description</th>
-                <th>Status</th>
+                <th>รายละเอียดห้อง</th>
+                <th>วันและเวลา</th>
+                <th>รายละเอียดการประชุม</th>
+                <th>สถานะ</th>
+                <th>จัดการ</th>
               </tr>
             </thead>
             <tbody>
               {pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)", padding: 28 }}>
-                    No bookings found.
+                  <td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: 28 }}>
+                    ไม่พบรายการจองห้องประชุม
                   </td>
                 </tr>
               ) : (
@@ -142,19 +158,47 @@ export default function MyBookingsPage() {
                           {b.endDate !== b.startDate ? ` – ${isoToDMY(b.endDate)}` : ""}
                         </div>
                         <div className="room-meta">
-                          {b.startTime} – {b.endTime}
+                          {b.startTime} – {b.endTime} น.
                         </div>
                       </td>
                       <td>
                         <div style={{ fontWeight: 600, color: "var(--navy)" }}>{b.title}</div>
                         <div className="room-meta">
-                          {b.usedFor} · {b.department} · {b.participants} participants
+                          {b.usedFor} · {b.department} · {b.participants} คน
                         </div>
                       </td>
                       <td>
                         <span className={`status-badge ${b.status.toLowerCase()}`}>
-                          {b.status}
+                          {STATUS_TH[b.status] ?? b.status}
                         </span>
+                      </td>
+                      <td>
+                        {b.status === "Pending" ? (
+                          <div className="action-btns">
+                            <button
+                              type="button"
+                              className="icon-action-btn edit"
+                              disabled={busyId === b.id}
+                              onClick={() => handleDecision(b.id, "Approved")}
+                              aria-label={`อนุมัติ ${b.title}`}
+                              title="อนุมัติ"
+                            >
+                              <Check size={15} strokeWidth={2.6} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-action-btn delete"
+                              disabled={busyId === b.id}
+                              onClick={() => handleDecision(b.id, "Rejected")}
+                              aria-label={`ไม่อนุมัติ ${b.title}`}
+                              title="ไม่อนุมัติ"
+                            >
+                              <X size={15} strokeWidth={2.6} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>—</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -166,8 +210,8 @@ export default function MyBookingsPage() {
 
         <div className="pagination-bar">
           <span className="pagination-info">
-            Showing {filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
-            {Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length}
+            แสดง {filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
+            {Math.min(safePage * PAGE_SIZE, filtered.length)} จาก {filtered.length} รายการ
           </span>
           <div className="pagination-controls">
             <button
@@ -176,7 +220,7 @@ export default function MyBookingsPage() {
               disabled={safePage === 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
-              Prev
+              ก่อนหน้า
             </button>
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
               <button
@@ -194,7 +238,7 @@ export default function MyBookingsPage() {
               disabled={safePage === totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
-              Next
+              ถัดไป
             </button>
           </div>
         </div>

@@ -11,7 +11,6 @@ import {
   Target,
   Building,
   Landmark,
-  CalendarClock,
   MonitorSpeaker,
   LayoutTemplate,
   StickyNote,
@@ -20,7 +19,8 @@ import {
   Search,
 } from "lucide-react";
 import { RoomInfo, useAppStore } from "@/lib/store";
-import { parseDMYToIso } from "@/lib/calendar";
+import { formatIsoDate, isoToDMY, parseDMYToIso } from "@/lib/calendar";
+import { DateTimeSchedulePicker } from "@/components/DateTimeSchedulePicker";
 
 type FloorFilterKey = "all" | "LG" | "G" | "F1" | "F2" | "F3" | "UNASSIGNED";
 
@@ -97,23 +97,23 @@ function getRoomFloorBadge(_room: RoomInfo, group: RoomGroupSpec): string {
 }
 
 const USED_FOR_OPTIONS = [
-  "Internal Meeting",
-  "Client Presentation",
-  "Workshop",
-  "Executive Briefing",
-  "Training",
-  "Town Hall",
+  "ประชุมภายใน",
+  "นำเสนองานลูกค้า",
+  "อบรม / Workshop",
+  "ประชุมผู้บริหาร",
+  "สัมมนา",
+  "ประชุมรวมองค์กร",
 ];
 
 const DEPARTMENT_OPTIONS = [
-  "Operations",
-  "Engineering",
-  "Product Design",
-  "Finance",
-  "Sales",
-  "Human Resources",
-  "IT Security",
-  "Procurement",
+  "ฝ่ายปฏิบัติการ",
+  "ฝ่ายวิศวกรรม / ไอที",
+  "ฝ่ายออกแบบผลิตภัณฑ์",
+  "ฝ่ายการเงินและบัญชี",
+  "ฝ่ายขายและการตลาด",
+  "ฝ่ายทรัพยากรบุคคล",
+  "ฝ่ายจัดซื้อ",
+  "หน่วยงานภายนอก",
 ];
 
 const EQUIPMENT_OPTIONS = [
@@ -190,10 +190,11 @@ export default function NewBookingPage() {
   const [usedFor, setUsedFor] = useState("");
   const [department, setDepartment] = useState("");
   const [organization, setOrganization] = useState("");
-  const [startDate, setStartDate] = useState("16/01/2026");
-  const [startTime, setStartTime] = useState("09:00");
-  const [endDate, setEndDate] = useState("16/01/2026");
-  const [endTime, setEndTime] = useState("11:30");
+  const todayDmy = useMemo(() => isoToDMY(formatIsoDate(new Date())), []);
+  const [startDate, setStartDate] = useState(todayDmy);
+  const [startTime, setStartTime] = useState("08:30");
+  const [endDate, setEndDate] = useState(todayDmy);
+  const [endTime, setEndTime] = useState("12:00");
   const [equipment, setEquipment] = useState<string[]>(["Projector"]);
   const [tableStyle, setTableStyle] = useState("");
   const [other, setOther] = useState("");
@@ -225,8 +226,8 @@ export default function NewBookingPage() {
       setError("รูปแบบวันที่ไม่ถูกต้อง กรุณากรอกเป็น DD/MM/YYYY เช่น 16/01/2026");
       return;
     }
-    if (endIso < startIso) {
-      setError("วันที่สิ้นสุดต้องไม่น้อยกว่าวันที่เริ่มต้น");
+    if (endIso < startIso || (endIso === startIso && endTime <= startTime)) {
+      setError("วันและเวลาสิ้นสุดต้องมากกว่าวันและเวลาเริ่มต้น");
       return;
     }
 
@@ -264,7 +265,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <div className="field-label-row">
             <span className="field-icon" aria-hidden="true"><DoorOpen size={16} /></span>
-            <span className="field-label">Room name<span className="req-star">*</span></span>
+            <span className="field-label">ชื่อห้องประชุม<span className="req-star">*</span></span>
           </div>
           <div className="room-picker" ref={roomPickerRef}>
             <button
@@ -366,7 +367,10 @@ export default function NewBookingPage() {
                             }}
                           >
                             <div className="room-picker-option-top">
-                              <span className="room-picker-option-name">{room.name}</span>
+                              <span className="room-picker-option-name" style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                                <span className="size-dot" style={{ background: room.accent }} />
+                                <span>{room.name}</span>
+                              </span>
                               <span className="room-picker-badges">
                                 <span
                                   className="room-size-badge"
@@ -400,7 +404,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="participants">
             <span className="field-icon" aria-hidden="true"><Users size={16} /></span>
-            <span className="field-label">Number of participants<span className="req-star">*</span></span>
+            <span className="field-label">จำนวนผู้เข้าร่วม<span className="req-star">*</span></span>
           </label>
           <input
             id="participants"
@@ -419,7 +423,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="conferenceName">
             <span className="field-icon" aria-hidden="true"><Presentation size={16} /></span>
-            <span className="field-label">Conference name<span className="req-star">*</span></span>
+            <span className="field-label">ชื่อการประชุม<span className="req-star">*</span></span>
           </label>
           <input
             id="conferenceName"
@@ -436,7 +440,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="coordinator">
             <span className="field-icon" aria-hidden="true"><UserCheck size={16} /></span>
-            <span className="field-label">Coordinator name<span className="req-star">*</span></span>
+            <span className="field-label">ชื่อผู้ประสานงาน<span className="req-star">*</span></span>
           </label>
           <input
             id="coordinator"
@@ -453,7 +457,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="telephone">
             <span className="field-icon" aria-hidden="true"><Phone size={16} /></span>
-            <span className="field-label">Telephone number</span>
+            <span className="field-label">เบอร์โทรศัพท์</span>
           </label>
           <input
             id="telephone"
@@ -469,7 +473,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="usedFor">
             <span className="field-icon" aria-hidden="true"><Target size={16} /></span>
-            <span className="field-label">Used for</span>
+            <span className="field-label">วัตถุประสงค์การใช้งาน</span>
           </label>
           <select
             id="usedFor"
@@ -488,7 +492,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="department">
             <span className="field-icon" aria-hidden="true"><Building size={16} /></span>
-            <span className="field-label">Department used</span>
+            <span className="field-label">แผนกที่ใช้งาน</span>
           </label>
           <select
             id="department"
@@ -507,7 +511,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="organization">
             <span className="field-icon" aria-hidden="true"><Landmark size={16} /></span>
-            <span className="field-label">Name of your organization</span>
+            <span className="field-label">ชื่อหน่วยงาน / องค์กร</span>
           </label>
           <input
             id="organization"
@@ -519,65 +523,23 @@ export default function NewBookingPage() {
           />
         </div>
 
-        {/* 9. Start date/time */}
-        <div className="field-group">
-          <label className="field-label-row" htmlFor="startDate">
-            <span className="field-icon" aria-hidden="true"><CalendarClock size={16} /></span>
-            <span className="field-label">Start date/time<span className="req-star">*</span></span>
-          </label>
-          <div className="datetime-row">
-            <input
-              id="startDate"
-              type="text"
-              className="pill-input"
-              placeholder="DD/MM/YYYY"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              required
-            />
-            <input
-              aria-label="Start time"
-              type="time"
-              className="pill-input"
-              value={startTime}
-              onChange={(e) => setStartTime(e.target.value)}
-              required
-            />
-          </div>
-        </div>
-
-        {/* 10. End date/time */}
-        <div className="field-group">
-          <label className="field-label-row" htmlFor="endDate">
-            <span className="field-icon" aria-hidden="true"><CalendarClock size={16} /></span>
-            <span className="field-label">End date/time<span className="req-star">*</span></span>
-          </label>
-          <div className="datetime-row">
-            <input
-              id="endDate"
-              type="text"
-              className="pill-input"
-              placeholder="DD/MM/YYYY"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              required
-            />
-            <input
-              aria-label="End time"
-              type="time"
-              className="pill-input"
-              value={endTime}
-              onChange={(e) => setEndTime(e.target.value)}
-              required
-            />
-          </div>
-        </div>
+        {/* 9 & 10. Start & End date/time (24h Thai Schedule Picker) */}
+        <DateTimeSchedulePicker
+          startDate={startDate}
+          startTime={startTime}
+          endDate={endDate}
+          endTime={endTime}
+          onChangeStartDate={setStartDate}
+          onChangeStartTime={setStartTime}
+          onChangeEndDate={setEndDate}
+          onChangeEndTime={setEndTime}
+        />
 
         {/* 11. Equipment (multi-select) */}
         <div className="field-group">
           <div className="field-label-row">
             <span className="field-icon" aria-hidden="true"><MonitorSpeaker size={16} /></span>
-            <span className="field-label">Equipment</span>
+            <span className="field-label">อุปกรณ์ที่ต้องการ</span>
           </div>
           <div className="equipment-picker" role="group" aria-label="Equipment multi-select">
             {assets.map((asset) => {
@@ -602,7 +564,7 @@ export default function NewBookingPage() {
         <div className="field-group">
           <label className="field-label-row" htmlFor="tableStyle">
             <span className="field-icon" aria-hidden="true"><LayoutTemplate size={16} /></span>
-            <span className="field-label">Table setting style</span>
+            <span className="field-label">รูปแบบการจัดโต๊ะ</span>
           </label>
           <select
             id="tableStyle"
@@ -621,7 +583,7 @@ export default function NewBookingPage() {
         <div className="field-group full-span">
           <label className="field-label-row" htmlFor="other">
             <span className="field-icon" aria-hidden="true"><StickyNote size={16} /></span>
-            <span className="field-label">Other</span>
+            <span className="field-label">อื่นๆ / หมายเหตุ</span>
           </label>
           <textarea
             id="other"
@@ -641,10 +603,10 @@ export default function NewBookingPage() {
 
       <div className="form-actions">
         <button type="button" className="btn btn-ghost" onClick={() => router.push("/")}>
-          Cancel
+          ยกเลิก
         </button>
         <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? "Saving..." : "Save Booking"}
+          {submitting ? "กำลังบันทึก..." : "บันทึกการจอง"}
         </button>
       </div>
     </form>

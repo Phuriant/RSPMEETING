@@ -10,32 +10,11 @@ interface Point {
   value: number;
 }
 
-const TOTAL_TREND: Point[] = [
-  { label: "W1", value: 24 },
-  { label: "W2", value: 36 },
-  { label: "W3", value: 31 },
-  { label: "W4", value: 44 },
-  { label: "W5", value: 38 },
-  { label: "W6", value: 52 },
-];
-
-const CONFIRMED_TREND: Point[] = [
-  { label: "W1", value: 19 },
-  { label: "W2", value: 30 },
-  { label: "W3", value: 27 },
-  { label: "W4", value: 39 },
-  { label: "W5", value: 34 },
-  { label: "W6", value: 46 },
-];
-
-const ROOM_RATES = [
-  { name: "Grand Sapphire", rate: 92, color: "#2563EB" },
-  { name: "Orchid Exec", rate: 84, color: "#7C3AED" },
-  { name: "Lotus Studio", rate: 76, color: "#0D9488" },
-  { name: "Skyline Board", rate: 89, color: "#EA580C" },
-  { name: "Jasmine Pod", rate: 68, color: "#DB2777" },
-  { name: "Emerald Hall", rate: 95, color: "#16A34A" },
-];
+interface RoomRate {
+  name: string;
+  rate: number;
+  color: string;
+}
 
 interface TooltipState {
   text: string;
@@ -56,16 +35,28 @@ function AreaChartCard({
   gradientId: string;
   onHover: (tip: TooltipState | null) => void;
 }) {
+  if (data.length === 0) {
+    return (
+      <div className="card">
+        <h3 className="chart-card-title">{title}</h3>
+        <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 }}>
+          ยังไม่มีข้อมูลในช่วงวันที่เลือก
+        </div>
+      </div>
+    );
+  }
+
   const width = 480;
   const height = 220;
   const pad = { top: 18, right: 20, bottom: 32, left: 38 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
-  const maxVal = 60;
+  const maxVal = Math.max(5, Math.ceil(Math.max(...data.map((d) => d.value)) * 1.25));
+  const ticks = [0, Math.round(maxVal / 3), Math.round((maxVal * 2) / 3), maxVal];
 
   const coords = data.map((d, i) => ({
     ...d,
-    x: pad.left + (i / (data.length - 1)) * plotW,
+    x: data.length === 1 ? pad.left + plotW / 2 : pad.left + (i / (data.length - 1)) * plotW,
     y: pad.top + plotH - (d.value / maxVal) * plotH,
   }));
 
@@ -73,7 +64,10 @@ function AreaChartCard({
     .map((c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
     .join(" ");
 
-  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} Z`;
+  const areaPath =
+    coords.length > 1
+      ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} Z`
+      : "";
 
   return (
     <div className="card">
@@ -86,7 +80,7 @@ function AreaChartCard({
           </linearGradient>
         </defs>
 
-        {[0, 20, 40, 60].map((tick) => {
+        {ticks.map((tick) => {
           const y = pad.top + plotH - (tick / maxVal) * plotH;
           return (
             <g key={tick}>
@@ -98,8 +92,10 @@ function AreaChartCard({
           );
         })}
 
-        <path d={areaPath} fill={`url(#${gradientId})`} />
-        <path d={linePath} fill="none" stroke={stroke} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        {areaPath && <path d={areaPath} fill={`url(#${gradientId})`} />}
+        {coords.length > 1 && (
+          <path d={linePath} fill="none" stroke={stroke} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        )}
 
         {coords.map((c) => (
           <g key={c.label}>
@@ -129,13 +125,14 @@ function AreaChartCard({
 export default function ReportsPage() {
   const { showToast, dbConnected } = useAppStore();
   const [startDate, setStartDate] = useState("01/01/2026");
-  const [endDate, setEndDate] = useState("31/01/2026");
+  const [endDate, setEndDate] = useState("31/12/2026");
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const [totalBookings, setTotalBookings] = useState(179);
-  const [overallUtil, setOverallUtil] = useState(85);
-  const [trendAll, setTrendAll] = useState<Point[]>(TOTAL_TREND);
-  const [trendConfirmed, setTrendConfirmed] = useState<Point[]>(CONFIRMED_TREND);
-  const [roomRates, setRoomRates] = useState(ROOM_RATES);
+  const [reportLoading, setReportLoading] = useState(true);
+  const [totalBookings, setTotalBookings] = useState(0);
+  const [overallUtil, setOverallUtil] = useState(0);
+  const [trendAll, setTrendAll] = useState<Point[]>([]);
+  const [trendConfirmed, setTrendConfirmed] = useState<Point[]>([]);
+  const [roomRates, setRoomRates] = useState<RoomRate[]>([]);
 
   useEffect(() => {
     if (!dbConnected) return;
@@ -143,22 +140,22 @@ export default function ReportsPage() {
     const eIso = parseDMYToIso(endDate);
     if (!sIso || !eIso || eIso < sIso) return;
     let active = true;
-    fetch(`/api/reports?start=${sIso}&end=${eIso}`)
+    setReportLoading(true);
+    fetch(`/api/reports?start=${sIso}&end=${eIso}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((json) => {
         if (!active || !json?.connected || !json?.data) return;
         const d = json.data;
-        if (d.totalBookings > 0) {
-          setTotalBookings(d.totalBookings);
-          setOverallUtil(Math.round(d.overallUtilization));
-        }
-        if (Array.isArray(d.trendAll) && d.trendAll.length >= 2) setTrendAll(d.trendAll);
-        if (Array.isArray(d.trendConfirmed) && d.trendConfirmed.length >= 2) setTrendConfirmed(d.trendConfirmed);
-        if (Array.isArray(d.roomRates) && d.roomRates.length > 0 && d.totalBookings > 0) {
-          setRoomRates(d.roomRates);
-        }
+        setTotalBookings(Number(d.totalBookings ?? 0));
+        setOverallUtil(Math.round(Number(d.overallUtilization ?? 0)));
+        setTrendAll(Array.isArray(d.trendAll) ? d.trendAll : []);
+        setTrendConfirmed(Array.isArray(d.trendConfirmed) ? d.trendConfirmed : []);
+        setRoomRates(Array.isArray(d.roomRates) ? d.roomRates : []);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setReportLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -184,14 +181,13 @@ export default function ReportsPage() {
     showToast("ส่งออกไฟล์ Excel เรียบร้อย");
   };
 
-  // Bar chart geometry
   const barW = 920;
   const barH = 270;
   const bPad = { top: 24, right: 24, bottom: 44, left: 46 };
   const bPlotW = barW - bPad.left - bPad.right;
   const bPlotH = barH - bPad.top - bPad.bottom;
   const slotW = bPlotW / Math.max(1, roomRates.length);
-  const colW = Math.min(64, slotW * 0.56);
+  const colW = Math.min(54, slotW * 0.56);
 
   return (
     <>
@@ -200,7 +196,7 @@ export default function ReportsPage() {
           <div>
             <div className="kpi-title">จำนวนการจองห้อง</div>
             <div className="kpi-number">
-              <span>{totalBookings}</span>
+              <span>{reportLoading ? "—" : totalBookings}</span>
               <span className="kpi-unit">ครั้ง</span>
             </div>
           </div>
@@ -213,7 +209,7 @@ export default function ReportsPage() {
           <div>
             <div className="kpi-title">อัตราการจองรวม</div>
             <div className="kpi-number">
-              <span>{overallUtil}%</span>
+              <span>{reportLoading ? "—" : `${overallUtil}%`}</span>
             </div>
           </div>
           <div className="stat-badge-icon green" aria-hidden="true">
@@ -225,7 +221,7 @@ export default function ReportsPage() {
       <section className="card report-filters-card">
         <div className="date-filter-group">
           <div className="mini-field">
-            <label htmlFor="report-start">Start date</label>
+            <label htmlFor="report-start">วันที่เริ่มต้น</label>
             <input
               id="report-start"
               type="text"
@@ -236,7 +232,7 @@ export default function ReportsPage() {
             />
           </div>
           <div className="mini-field">
-            <label htmlFor="report-end">End date</label>
+            <label htmlFor="report-end">วันที่สิ้นสุด</label>
             <input
               id="report-end"
               type="text"
@@ -251,11 +247,11 @@ export default function ReportsPage() {
         <div className="export-actions">
           <button type="button" className="btn btn-danger" onClick={handleExportPdf}>
             <FileText size={16} />
-            <span>Export PDF</span>
+            <span>ส่งออก PDF</span>
           </button>
           <button type="button" className="btn btn-success" onClick={handleExportExcel}>
             <FileSpreadsheet size={16} />
-            <span>Export Excel</span>
+            <span>ส่งออก Excel</span>
           </button>
         </div>
       </section>
@@ -279,73 +275,80 @@ export default function ReportsPage() {
 
       <section className="card">
         <h3 className="chart-card-title">อัตราการจองของแต่ละห้อง</h3>
-        <svg
-          viewBox={`0 0 ${barW} ${barH}`}
-          className="svg-chart"
-          role="img"
-          aria-label="อัตราการจองของแต่ละห้อง 0 ถึง 100 เปอร์เซ็นต์"
-        >
-          {[0, 25, 50, 75, 100].map((tick) => {
-            const y = bPad.top + bPlotH - (tick / 100) * bPlotH;
-            return (
-              <g key={tick}>
-                <line
-                  x1={bPad.left}
-                  y1={y}
-                  x2={barW - bPad.right}
-                  y2={y}
-                  stroke="#ECE8F8"
-                  strokeDasharray="4 4"
-                />
-                <text x={bPad.left - 10} y={y + 4} textAnchor="end" fontSize="11.5" fill="#645C7F">
-                  {tick}
-                </text>
-              </g>
-            );
-          })}
+        {roomRates.length === 0 ? (
+          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 }}>
+            ยังไม่มีข้อมูลห้องประชุม
+          </div>
+        ) : (
+          <svg
+            viewBox={`0 0 ${barW} ${barH}`}
+            className="svg-chart"
+            role="img"
+            aria-label="อัตราการจองของแต่ละห้อง 0 ถึง 100 เปอร์เซ็นต์"
+          >
+            {[0, 25, 50, 75, 100].map((tick) => {
+              const y = bPad.top + bPlotH - (tick / 100) * bPlotH;
+              return (
+                <g key={tick}>
+                  <line
+                    x1={bPad.left}
+                    y1={y}
+                    x2={barW - bPad.right}
+                    y2={y}
+                    stroke="#ECE8F8"
+                    strokeDasharray="4 4"
+                  />
+                  <text x={bPad.left - 10} y={y + 4} textAnchor="end" fontSize="11.5" fill="#645C7F">
+                    {tick}
+                  </text>
+                </g>
+              );
+            })}
 
-          {roomRates.map((room, i) => {
-            const cx = bPad.left + slotW * i + slotW / 2;
-            const x = cx - colW / 2;
-            const h = (room.rate / 100) * bPlotH;
-            const y = bPad.top + bPlotH - h;
-            return (
-              <g key={room.name}>
-                <rect
-                  x={x}
-                  y={y}
-                  width={colW}
-                  height={h}
-                  rx="14"
-                  ry="14"
-                  fill={room.color}
-                  className="chart-bar-rect"
-                  onMouseMove={(e) =>
-                    setTooltip({
-                      text: `${room.name}: ${room.rate}%`,
-                      x: e.clientX + 12,
-                      y: e.clientY - 32,
-                    })
-                  }
-                  onMouseLeave={() => setTooltip(null)}
-                />
-                <text
-                  x={cx}
-                  y={y - 7}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill="#1A0058"
-                >
-                  {room.rate}%
-                </text>
-                <text x={cx} y={barH - 14} textAnchor="middle" fontSize="12" fill="#645C7F">
-                  {room.name}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+            {roomRates.map((room, i) => {
+              const cx = bPad.left + slotW * i + slotW / 2;
+              const x = cx - colW / 2;
+              const h = (room.rate / 100) * bPlotH;
+              const y = bPad.top + bPlotH - h;
+              const shortName = room.name.replace(/^ห้องประชุม\s*/, "").slice(0, 12);
+              return (
+                <g key={room.name}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={colW}
+                    height={Math.max(h, 2)}
+                    rx="10"
+                    ry="10"
+                    fill={room.color}
+                    className="chart-bar-rect"
+                    onMouseMove={(e) =>
+                      setTooltip({
+                        text: `${room.name}: ${room.rate}%`,
+                        x: e.clientX + 12,
+                        y: e.clientY - 32,
+                      })
+                    }
+                    onMouseLeave={() => setTooltip(null)}
+                  />
+                  <text
+                    x={cx}
+                    y={Math.min(y - 7, bPad.top + bPlotH - 10)}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fontWeight="700"
+                    fill="#1A0058"
+                  >
+                    {room.rate}%
+                  </text>
+                  <text x={cx} y={barH - 14} textAnchor="middle" fontSize="10.5" fill="#645C7F">
+                    {shortName}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        )}
       </section>
 
       {tooltip && (

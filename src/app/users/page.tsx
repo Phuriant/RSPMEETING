@@ -4,7 +4,24 @@ import React, { useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useAppStore, UserRecord } from "@/lib/store";
 
-const FILTER_OPTIONS = ["All", "Active", "Invited", "Pending"] as const;
+const FILTER_OPTIONS = [
+  { key: "All", label: "ทั้งหมด" },
+  { key: "Active", label: "ใช้งานอยู่" },
+  { key: "Invited", label: "เชิญแล้ว" },
+  { key: "Pending", label: "รออนุมัติ" },
+] as const;
+
+const STATUS_TH: Record<string, string> = {
+  Active: "ใช้งานอยู่",
+  Invited: "เชิญแล้ว",
+  Pending: "รออนุมัติ",
+};
+
+const ROLE_TH: Record<string, string> = {
+  Admin: "ผู้ดูแลระบบ",
+  User: "ผู้ใช้งาน",
+};
+
 const PAGE_SIZE = 5;
 
 function getInitials(name: string): string {
@@ -19,7 +36,7 @@ function getInitials(name: string): string {
 export default function UsersPage() {
   const { users, addUser, updateUser, deleteUser } = useAppStore();
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<(typeof FILTER_OPTIONS)[number]>("All");
+  const [statusFilter, setStatusFilter] = useState<(typeof FILTER_OPTIONS)[number]["key"]>("All");
   const [page, setPage] = useState(1);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -28,6 +45,7 @@ export default function UsersPage() {
   const [formEmail, setFormEmail] = useState("");
   const [formRole, setFormRole] = useState<"Admin" | "User">("User");
   const [formStatus, setFormStatus] = useState<"Active" | "Invited" | "Pending">("Active");
+  const [formError, setFormError] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -42,8 +60,6 @@ export default function UsersPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-
-  const [formError, setFormError] = useState<string | null>(null);
 
   const openNewUserModal = () => {
     setFormError(null);
@@ -99,7 +115,7 @@ export default function UsersPage() {
               <input
                 type="search"
                 className="pill-input"
-                placeholder="Search by name or email..."
+                placeholder="ค้นหาชื่อหรืออีเมล..."
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -108,18 +124,18 @@ export default function UsersPage() {
               />
             </div>
 
-            <div className="filter-pills" role="group" aria-label="Filter users by status">
+            <div className="filter-pills" role="group" aria-label="กรองตามสถานะผู้ใช้">
               {FILTER_OPTIONS.map((opt) => (
                 <button
-                  key={opt}
+                  key={opt.key}
                   type="button"
-                  className={`filter-pill${statusFilter === opt ? " active" : ""}`}
+                  className={`filter-pill${statusFilter === opt.key ? " active" : ""}`}
                   onClick={() => {
-                    setStatusFilter(opt);
+                    setStatusFilter(opt.key);
                     setPage(1);
                   }}
                 >
-                  {opt}
+                  {opt.label}
                 </button>
               ))}
             </div>
@@ -127,7 +143,7 @@ export default function UsersPage() {
 
           <button type="button" className="btn btn-primary" onClick={openNewUserModal}>
             <Plus size={17} strokeWidth={2.4} />
-            <span>New User</span>
+            <span>เพิ่มผู้ใช้</span>
           </button>
         </div>
 
@@ -135,18 +151,18 @@ export default function UsersPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Email</th>
-                <th>Manage</th>
+                <th>ชื่อผู้ใช้</th>
+                <th>บทบาท</th>
+                <th>สถานะ</th>
+                <th>อีเมล</th>
+                <th>จัดการ</th>
               </tr>
             </thead>
             <tbody>
               {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={5} style={{ textAlign: "center", color: "var(--text-muted)", padding: 28 }}>
-                    No users match your filter.
+                    ไม่พบผู้ใช้งานที่ตรงกับเงื่อนไข
                   </td>
                 </tr>
               ) : (
@@ -166,12 +182,12 @@ export default function UsersPage() {
                     </td>
                     <td>
                       <span className={`role-chip${u.role === "User" ? " user" : ""}`}>
-                        {u.role}
+                        {ROLE_TH[u.role] ?? u.role}
                       </span>
                     </td>
                     <td>
                       <span className={`status-badge ${u.status.toLowerCase()}`}>
-                        {u.status}
+                        {STATUS_TH[u.status] ?? u.status}
                       </span>
                     </td>
                     <td style={{ color: "var(--text-muted)" }}>{u.email}</td>
@@ -181,8 +197,8 @@ export default function UsersPage() {
                           type="button"
                           className="icon-action-btn delete"
                           onClick={() => deleteUser(u.id)}
-                          aria-label={`Delete ${u.name}`}
-                          title="Delete"
+                          aria-label={`ลบ ${u.name}`}
+                          title="ลบ"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -190,8 +206,8 @@ export default function UsersPage() {
                           type="button"
                           className="icon-action-btn edit"
                           onClick={() => openEditModal(u)}
-                          aria-label={`Edit ${u.name}`}
-                          title="Edit"
+                          aria-label={`แก้ไข ${u.name}`}
+                          title="แก้ไข"
                         >
                           <Pencil size={15} />
                         </button>
@@ -206,8 +222,8 @@ export default function UsersPage() {
 
         <div className="pagination-bar">
           <span className="pagination-info">
-            Showing {filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
-            {Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length}
+            แสดง {filtered.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
+            {Math.min(safePage * PAGE_SIZE, filtered.length)} จาก {filtered.length} รายการ
           </span>
           <div className="pagination-controls">
             <button
@@ -216,7 +232,7 @@ export default function UsersPage() {
               disabled={safePage === 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
-              Prev
+              ก่อนหน้า
             </button>
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
               <button
@@ -234,7 +250,7 @@ export default function UsersPage() {
               disabled={safePage === totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
-              Next
+              ถัดไป
             </button>
           </div>
         </div>
@@ -245,20 +261,20 @@ export default function UsersPage() {
           <div className="modal-card">
             <div className="modal-header">
               <h2 className="modal-title" id="userModalTitle">
-                {editingUser ? "Edit User" : "New User"}
+                {editingUser ? "แก้ไขผู้ใช้งาน" : "เพิ่มผู้ใช้งานใหม่"}
               </h2>
               <button
                 type="button"
                 className="modal-close"
                 onClick={() => setModalOpen(false)}
-                aria-label="Close"
+                aria-label="ปิด"
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleSave} className="modal-body">
               <div className="mini-field">
-                <label htmlFor="u-name">Name</label>
+                <label htmlFor="u-name">ชื่อ-นามสกุล</label>
                 <input
                   id="u-name"
                   className="pill-input"
@@ -269,7 +285,7 @@ export default function UsersPage() {
                 />
               </div>
               <div className="mini-field">
-                <label htmlFor="u-email">Email</label>
+                <label htmlFor="u-email">อีเมล</label>
                 <input
                   id="u-email"
                   type="email"
@@ -281,19 +297,19 @@ export default function UsersPage() {
                 />
               </div>
               <div className="mini-field">
-                <label htmlFor="u-role">Role</label>
+                <label htmlFor="u-role">บทบาท</label>
                 <select
                   id="u-role"
                   className="pill-select"
                   value={formRole}
                   onChange={(e) => setFormRole(e.target.value as "Admin" | "User")}
                 >
-                  <option value="Admin">Admin</option>
-                  <option value="User">User</option>
+                  <option value="Admin">ผู้ดูแลระบบ (Admin)</option>
+                  <option value="User">ผู้ใช้งาน (User)</option>
                 </select>
               </div>
               <div className="mini-field">
-                <label htmlFor="u-status">Status</label>
+                <label htmlFor="u-status">สถานะ</label>
                 <select
                   id="u-status"
                   className="pill-select"
@@ -302,18 +318,18 @@ export default function UsersPage() {
                     setFormStatus(e.target.value as "Active" | "Invited" | "Pending")
                   }
                 >
-                  <option value="Active">Active</option>
-                  <option value="Invited">Invited</option>
-                  <option value="Pending">Pending</option>
+                  <option value="Active">ใช้งานอยู่</option>
+                  <option value="Invited">เชิญแล้ว</option>
+                  <option value="Pending">รออนุมัติ</option>
                 </select>
               </div>
               {formError && <div className="field-error" role="alert">{formError}</div>}
               <div className="modal-footer">
                 <button type="button" className="btn btn-ghost" onClick={() => setModalOpen(false)}>
-                  Cancel
+                  ยกเลิก
                 </button>
                 <button type="submit" className="btn btn-navy">
-                  {editingUser ? "Save Changes" : "Create User"}
+                  {editingUser ? "บันทึกการเปลี่ยนแปลง" : "สร้างผู้ใช้งาน"}
                 </button>
               </div>
             </form>
